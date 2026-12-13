@@ -1,6 +1,6 @@
 /**
  * single header file for overriding files, codepage and fonts
- *   v0.2.2 developed by devseed
+ *   v0.2.3 developed by devseed
  *
  * macros:
  *    WINOVERRIDE_IMPLEMENTATION, include implements of each function
@@ -19,8 +19,7 @@
 extern "C" {
 #endif
 
-#define WINOVERRIDE_VERSION "0.2.2"
-
+#define WINOVERRIDE_VERSION "0.2.3"
 #include <stdbool.h>
 #ifdef USECOMPAT
 #include "commdef_v0_1_1.h"
@@ -161,7 +160,7 @@ static BOOL _get_redirect_path(const POBJECT_ATTRIBUTES objattr, wchar_t *rel, w
 
     // can not be zerocopy, it will not always end up with '\0'
     _copy_ustr(inpath, objattr->ObjectName);
-    GetCurrentDirectoryW(sizeof(cwd), cwd);
+    GetCurrentDirectoryW(sizeof(cwd) / 2, cwd);
     if (winoverride_relpathw(inpath, cwd, rel))
     {
         return _compose_redirect_path(cwd, rel, NULL, target);
@@ -186,7 +185,7 @@ static void _parse_query_fileinfo(HANDLE FileHandle, PIO_STATUS_BLOCK IoStatusBl
     PFILE_ID_EXTD_BOTH_DIR_INFORMATION pfidinfo = NULL;
     PFILE_STAT_INFORMATION pfstatinfo = NULL;
     OBJECT_ATTRIBUTES objattr = { 0 };
-    UNICODE_STRING objname = { .Buffer=target, .Length=0, .MaximumLength=sizeof(cwd)};
+    UNICODE_STRING objname = { .Buffer=target, .Length=0, .MaximumLength=sizeof(target)};
     objattr.Length = sizeof(OBJECT_ATTRIBUTES);
     objattr.ObjectName = &objname;
     FILE_NETWORK_OPEN_INFORMATION fnetinfo;
@@ -194,7 +193,7 @@ static void _parse_query_fileinfo(HANDLE FileHandle, PIO_STATUS_BLOCK IoStatusBl
     if (!NT_SUCCESS(IoStatusBlock->Status)) return;
     if (FileHandle)
     {
-        GetCurrentDirectoryW(sizeof(cwd), cwd);
+        GetCurrentDirectoryW(sizeof(cwd) / 2, cwd);
         winoverride_filepathw(FileHandle, target, sizeof(target));
         winoverride_relpathw(target, cwd, rel);
     }
@@ -745,7 +744,7 @@ static HFONT WINAPI CreateFontA_hook(
         cWeight, bItalic, bUnderline, bStrikeOut,
         iCharSet, iOutPrecision, iClipPrecision, iQuality,
         iPitchAndFamily, g_winoverride_cfg.fontname);
-    else pfn(cHeight, cWidth, cEscapement, cOrientation,
+    else hfont = pfn(cHeight, cWidth, cEscapement, cOrientation,
         cWeight, bItalic, bUnderline, bStrikeOut,
         iCharSet, iOutPrecision, iClipPrecision, iQuality,
         iPitchAndFamily, pszFaceName);
@@ -1224,7 +1223,7 @@ void winoverride_install(bool init_minhook, const char *cfgpath)
             LOGe("MH_Initialize failed with %s\n", MH_StatusToString(status));
         }
     }
-
+    system(NULL); // this can avoid stack overflow , why ?
     if (cfgpath) winoverride_readconfig(cfgpath);
 
 #ifndef WINOVERRIDE_NOFILE
@@ -1389,5 +1388,5 @@ void winoverride_uninstall(bool uninit_minhook)
  *         support winoverride_filepathw with DRIVE_REMOTE
  * v0.2.2, fix winoverride_filepathw \Device\Mup path in DRIVE_REMOTE
  *         add _parse_query_fileinfo FileIdExtdBothDirectoryInformation for wine
- *          
+ * v0.2.3, fix crt stack overflow like fopen (by force adding system(NULL))
  */
