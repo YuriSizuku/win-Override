@@ -1,6 +1,6 @@
 /**
  * single header file for overriding files, codepage and fonts
- *   v0.2.3 developed by devseed
+ *   v0.2.4 developed by devseed
  *
  * macros:
  *    WINOVERRIDE_IMPLEMENTATION, include implements of each function
@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define WINOVERRIDE_VERSION "0.2.3"
+#define WINOVERRIDE_VERSION "0.2.4"
 #include <stdbool.h>
 #ifdef USECOMPAT
 #include "commdef_v0_1_1.h"
@@ -136,11 +136,14 @@ static void* _copy_ustr(wchar_t *target, const PUNICODE_STRING ustr)
 static BOOL _compose_redirect_path(const wchar_t *cwd, const wchar_t *rel, const wchar_t *file, wchar_t *target)
 {
     if(!cwd || !rel || !target) return FALSE;
-    wcscpy(target, L"\\??\\");
-    if (!wcsstr(g_winoverride_cfg.redirectdir, L":")) // if redirect to absolute path
+    if (cwd[0])
     {
-        wcscat(target, cwd);
-        wcscat(target, L"\\");
+        wcscpy(target, L"\\??\\");
+        if (!wcsstr(g_winoverride_cfg.redirectdir, L":")) // if redirect to absolute path
+        {
+            wcscat(target, cwd);
+            wcscat(target, L"\\");
+        }
     }
     wcscat(target, g_winoverride_cfg.redirectdir);
     wcscat(target, L"\\");
@@ -163,6 +166,10 @@ static BOOL _get_redirect_path(const POBJECT_ATTRIBUTES objattr, wchar_t *rel, w
     GetCurrentDirectoryW(sizeof(cwd) / 2, cwd);
     if (winoverride_relpathw(inpath, cwd, rel))
     {
+        if (!wcscmp(inpath, rel)) // if already use relative path
+        {
+            cwd[0] = L'\0';
+        }
         return _compose_redirect_path(cwd, rel, NULL, target);
     }
     return FALSE;
@@ -985,6 +992,14 @@ bool winoverride_relpathw(const wchar_t* srcpath, const wchar_t* basepath, wchar
 
     int offset = 0;
     relpath[0] = L'\0';
+
+    // if already rel path
+    if (!wcschr(srcpath, '\\'))
+    {
+        wcscpy(relpath, srcpath);
+        return true;
+    }
+
     if (wcslen(srcpath) >= 7 && !wcsncmp(srcpath, L"\\Device", 7)) return false;
     if (wcslen(srcpath) >= 7 && !wcsncmp(srcpath, L"\\DEVICE", 7)) return false;
     if (wcslen(srcpath) >= 4 &&
@@ -1389,4 +1404,5 @@ void winoverride_uninstall(bool uninit_minhook)
  * v0.2.2, fix winoverride_filepathw \Device\Mup path in DRIVE_REMOTE
  *         add _parse_query_fileinfo FileIdExtdBothDirectoryInformation for wine
  * v0.2.3, fix crt stack overflow like fopen (by force adding system(NULL))
+ * v0.2.4, fix NtCreateFile, NtOpenFile ObjectAttribute already relative path
  */
