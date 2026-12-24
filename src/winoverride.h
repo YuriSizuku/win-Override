@@ -1,6 +1,6 @@
 /**
  * single header file for overriding files, codepage and fonts
- *   v0.2.4 developed by devseed
+ *   v0.2.5 developed by devseed
  *
  * macros:
  *    WINOVERRIDE_IMPLEMENTATION, include implements of each function
@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define WINOVERRIDE_VERSION "0.2.4"
+#define WINOVERRIDE_VERSION "0.2.5"
 #include <stdbool.h>
 #ifdef USECOMPAT
 #include "commdef_v0_1_1.h"
@@ -136,12 +136,18 @@ static void* _copy_ustr(wchar_t *target, const PUNICODE_STRING ustr)
 static BOOL _compose_redirect_path(const wchar_t *cwd, const wchar_t *rel, const wchar_t *file, wchar_t *target)
 {
     if(!cwd || !rel || !target) return FALSE;
-    if (cwd[0])
+    if (cwd[0] && wcslen(cwd) >= 2)
     {
         wcscpy(target, L"\\??\\");
         if (!wcsstr(g_winoverride_cfg.redirectdir, L":")) // if redirect to absolute path
         {
-            wcscat(target, cwd);
+            int cwd_offset = 0;
+            if (cwd[0] == L'\\' && cwd[1] == L'\\')
+            {
+                wcscat(target, L"UNC");
+                cwd_offset = 1;
+            }
+            wcscat(target, cwd + cwd_offset);
             wcscat(target, L"\\");
         }
     }
@@ -990,7 +996,7 @@ bool winoverride_relpathw(const wchar_t* srcpath, const wchar_t* basepath, wchar
 {
     if (!srcpath || !basepath || !relpath) return false;
 
-    int offset = 0;
+    int srcpath_offset = 0, basepath_offset = 0;
     relpath[0] = L'\0';
 
     // if already rel path
@@ -1005,12 +1011,18 @@ bool winoverride_relpathw(const wchar_t* srcpath, const wchar_t* basepath, wchar
     if (wcslen(srcpath) >= 4 &&
         (!wcsncmp(srcpath, L"\\??\\", 4) || !wcsncmp(srcpath, L"\\\\?\\", 4)))
     {
-        offset = 4;
+        srcpath_offset = 4;
+        // add \??\UNC path for remote
+        if(wcslen(srcpath) >= 7 && !wcsncmp(srcpath + srcpath_offset, L"UNC", 3))
+        {
+            srcpath_offset += 3;
+            basepath_offset = 1;
+        }
     }
 
-    if (StrStrIW(srcpath + offset, basepath)) // use no case-sensitive
+    if (StrStrIW(srcpath + srcpath_offset, basepath + basepath_offset)) // use no case-sensitive
     {
-        wcscpy(relpath, srcpath + offset + wcslen(basepath));
+        wcscpy(relpath, srcpath + srcpath_offset + wcslen(basepath) - basepath_offset);
     }
     else
     {
@@ -1022,10 +1034,10 @@ bool winoverride_relpathw(const wchar_t* srcpath, const wchar_t* basepath, wchar
         if (relpath[i] == L'/') relpath[i] = L'\\';
     }
 
-    offset = 0;
-    if (relpath[0] == L'\\') offset = 1;
-    else if (relpath[0] == L'.' && relpath[1] == L'\\') offset = 2;
-    if (offset > 0) wcsncpy(relpath, relpath + offset, wcslen(relpath) + 1 - offset);
+    srcpath_offset = 0;
+    if (relpath[0] == L'\\') srcpath_offset = 1;
+    else if (relpath[0] == L'.' && relpath[1] == L'\\') srcpath_offset = 2;
+    if (srcpath_offset > 0) wcsncpy(relpath, relpath + srcpath_offset, wcslen(relpath) + 1 - srcpath_offset);
 
     return true;
 }
@@ -1405,4 +1417,5 @@ void winoverride_uninstall(bool uninit_minhook)
  *         add _parse_query_fileinfo FileIdExtdBothDirectoryInformation for wine
  * v0.2.3, fix crt stack overflow like fopen (by force adding system(NULL))
  * v0.2.4, fix NtCreateFile, NtOpenFile ObjectAttribute already relative path
+ * v0.2.5, support \??\UNC remote path
  */
